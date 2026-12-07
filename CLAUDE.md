@@ -2,7 +2,7 @@
 
 **بتعمل إيه:** إدارة اشتراكات شوبيفاي المخصّصة (Custom / API-registered) لكل أدوات الستاك — إنشاء وعرض وتعديل وحذف وإيقاف مؤقت واستئناف — مع مراقبة مبنية داخليًا ومستقبِل اختبار للـ payloads الحقيقية.
 **مين بيستخدمها:** إدارة / تطوير
-**الإصدار:** Worker `v1.3.1` · الواجهة `v1.3.0`   ← الاتنين مستقلين، طبيعي يختلفوا
+**الإصدار:** Worker `v1.3.2` · الواجهة `v1.3.1`   ← الاتنين مستقلين، طبيعي يختلفوا
 
 ## الروابط
 
@@ -96,6 +96,7 @@ Vars     : SHOP_DOMAIN     ← من [vars] في wrangler.toml
 - **ملكية الاشتراكات:** `webhookSubscriptions` بترجّع **بس** الاشتراكات اللي اتعملت بنفس الـ OAuth client (`CLIENT_ID`). أي اشتراك اتعمل من واجهة الأدمن مش هيظهر هنا.
 - **مفيش pause أصلي في شوبيفاي:** "الإيقاف المؤقت" هنا = حذف حقيقي للاشتراك مع الاحتفاظ بإعداداته في `webhook_registry` بحالة `paused`، والاستئناف بيعمل اشتراك جديد بـ `subscription_gid` جديد بيتحدّث في نفس الصف.
 - **صيغة الـ topic بتختلف:** الهيدر `X-Shopify-Topic` بييجي REST (`products/update`) بينما `webhook_registry.topic` مخزّن GraphQL enum (`PRODUCTS_UPDATE`). `restTopicToGraphQLTopic` هي اللي بتوصّلهم — من غيرها الـ enrichment مش بيشتغل **من غير أي رسالة خطأ**.
+- **الـ enrichment مربوط بالـ topic:** `ENRICHMENT_ROUTES` في `index.js` بتحدد استعلام كل topic (`PRODUCTS_*` ← nodes · `INVENTORY_LEVELS_UPDATE` / `INVENTORY_ITEMS_*` ← `inventoryItem → variant`). payload الـ `inventory_levels/update` فيه `inventory_item_id` بس — مفيش metafields ولا product. topic مش في الخريطة = «مافيش enrichment». أي topic جديد لازم يتضاف للخريطة + اختبار: `node --test enrichment-routes.test.mjs`.
 - **`/test-receive` مبيرجعش 500 أبدًا** بعد ما الـ HMAC يعدّي — أي فشل بعد كده بيتبلع والرد 200، لأن تكرار الردود غير الـ 2xx بيخلي شوبيفاي يمسح الاشتراك بصمت.
 - **حساسية الحروف في GitHub Pages:** الرابط المختصر كان بيرجع **404** لأن الملف كان اسمه `Index.html` بحرف كبير، وPages بيدوّر على `index.html` صغيّرة كملف افتراضي للمجلد. **اتحل** — الملف بقى `index.html`، و`Index.html` بقى صفحة تحويل. متسمّيش أي ملف واجهة بحرف كبير تاني.
 
@@ -123,7 +124,7 @@ git show e659be3:1.2.1.html
 | ecommoda-worker-builder | v3.8.0 |
 | ecommoda-constants | v3.1.0 |
 
-آخر مطابقة: 24-09-2026 · `index.js` v1.3.1
+آخر مطابقة: 24-09-2026 · `index.js` v1.3.2
 🔴 معلّقة: — لا شيء
 
 ## مسائل مفتوحة
