@@ -650,7 +650,17 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text-p
     <div class="eco-modal-body">
       <div class="cl-version-block">
         <div class="cl-version-row">
-          <span class="cl-ver-badge">v1.3.0</span>
+          <span class="cl-ver-badge">v1.3.1</span>
+          <span class="cl-ver-date">07-12-2026</span>
+        </div>
+        <ul class="cl-items">
+          <li class="cl-item"><span class="cl-tag fix">إصلاح</span><span>صندوق الـ enrichment كان بيوحي إن الـ payload فيه metafields، وبالنسبة لـ <code>INVENTORY_LEVELS_UPDATE</code> كان بيسأل عن الـ <code>InventoryLevel</code> كأنه منتج فيرجّع فاضي. دلوقتي كل topic له استعلامه الصح (مخزون ← <code>inventoryItem → variant → metafield</code>)، والصندوق بقى «Metafields (enrichment)» ويعرض اسم الاستعلام اللي اتنفّذ.</span></li>
+          <li class="cl-item"><span class="cl-tag new">جديد</span><span>لو الـ topic مالوش مسار enrichment معروف بيعرض «مافيش enrichment لهذا الـ topic» بدل نتيجة فاضية.</span></li>
+        </ul>
+      </div>
+      <div class="cl-version-block">
+        <div class="cl-version-row">
+          <span class="cl-ver-badge old">v1.3.0</span>
           <span class="cl-ver-date">21-08-2026</span>
         </div>
         <ul class="cl-items">
@@ -912,7 +922,7 @@ body { font-family: var(--font-body); background: var(--bg); color: var(--text-p
     </div>
     <div class="eco-modal-body">
       <div id="payloadModalEnriched" style="display:none;margin-bottom:14px;">
-        <div class="wh-section-title" style="margin-top:0;">🔎 Metafields (query مباشر — مش من الـ payload)</div>
+        <div class="wh-section-title" style="margin-top:0;">🔎 Metafields (enrichment) <span id="payloadModalEnrichedQuery" style="font-weight:400;opacity:.7;"></span></div>
         <pre class="about-pre"></pre>
       </div>
       <pre class="about-pre" id="payloadModalBody"></pre>
@@ -1015,7 +1025,7 @@ function formatTimeForExport(iso) {
 }
 
 // ── §SHELL-JS ────────────────────────────────────────────────
-const TOOL_VERSION = 'v1.3.0'; // ← CHANGE VERSION هنا بس — single source of truth
+const TOOL_VERSION = 'v1.3.1'; // ← CHANGE VERSION هنا بس — single source of truth
 // يملّي زرار الهيدر + بادج الـ changelog + نص شاشة اللوجن دفعة واحدة — مفيش
 // رقم نسخة hardcoded في أي مكان تاني.
 function renderVersionUI() {
@@ -1751,7 +1761,7 @@ function renderTestReceived(entries) {
       ? '<span class="wh-badge wh-badge-ok">✅ HMAC صحيح</span>'
       : '<span class="wh-badge wh-badge-danger">❌ HMAC غير صحيح</span>';
     const enrichedBadge = e.enriched_metafields_json
-      ? '<span class="wh-badge wh-badge-tool">🔎 metafields (query مباشر)</span>'
+      ? '<span class="wh-badge wh-badge-tool">🔎 metafields (enrichment)</span>'
       : '';
     return `<div class="wh-card">
       <div class="wh-card-top">
@@ -1780,8 +1790,20 @@ function viewPayload(idx) {
   const enrichedBlock = document.getElementById('payloadModalEnriched');
   if (e.enriched_metafields_json) {
     let enrichedPretty = e.enriched_metafields_json;
-    try { enrichedPretty = JSON.stringify(JSON.parse(e.enriched_metafields_json), null, 2); } catch {}
+    let queryName = '';
+    try {
+      const parsed = JSON.parse(e.enriched_metafields_json);
+      // New rows: { query, results|note, errors? }. Legacy rows: a bare array from the old product-only query.
+      if (parsed && !Array.isArray(parsed)) {
+        queryName = parsed.query ? '— ' + parsed.query : '';
+        enrichedPretty = parsed.query ? JSON.stringify(parsed, null, 2) : (parsed.note || 'مافيش enrichment لهذا الـ topic');
+      } else {
+        queryName = '— nodes(Product|ProductVariant).metafield';
+        enrichedPretty = JSON.stringify(parsed, null, 2);
+      }
+    } catch {}
     enrichedBlock.style.display = 'block';
+    document.getElementById('payloadModalEnrichedQuery').textContent = queryName;
     enrichedBlock.querySelector('pre').textContent = enrichedPretty;
   } else {
     enrichedBlock.style.display = 'none';

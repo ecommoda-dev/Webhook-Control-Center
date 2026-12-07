@@ -1,6 +1,6 @@
 // ══════════════════════════════════════════════════════════════
 // §CONSTANTS
-// Webhook Control Center — EcomModa Worker (v1.3.1)
+// Webhook Control Center — EcomModa Worker (v1.3.2)
 // skills: ecommoda-worker-builder v3.8.0 · ecommoda-constants v3.1.0 — 24-09-2026
 // Manages Custom (API-registered) Shopify webhook subscriptions for every
 // other tool in the stack: create / list / update / delete / pause / resume
@@ -11,7 +11,7 @@
 // real payloads before wiring a brand-new tool.
 // ══════════════════════════════════════════════════════════════
 const TOOL_NAME = 'webhook_control_center'; // D1 log tool value — registered in d1-schema.md
-const WORKER_VERSION = 'v1.3.1'; // bumped for Step 7-ج dynamic log-value guard (Layer 5)
+const WORKER_VERSION = 'v1.3.2'; // topic→enrichment route map (inventory_levels fix)
 
 // ══════════════════════════════════════════════════════════════
 // §CORS — Option B (write tool: creates/deletes live Shopify webhooks)
@@ -288,7 +288,7 @@ async function getLogsExport(db, {
 // else that got past HMAC is 200 + a D1 row, never 500 (repeated non-2xx
 // makes Shopify silently delete the subscription).
 // ══════════════════════════════════════════════════════════════
-// ─── §HELPERS::restTopicToGraphQLTopic ───
+// ─── §HELPERS::enrichmentRoutes ───
 // X-Shopify-Topic always arrives REST-style ("products/update") regardless
 // of how the subscription was created. webhook_registry.topic stores the
 // GraphQL enum form ("PRODUCTS_UPDATE") passed to webhookSubscriptionCreate.
@@ -297,6 +297,35 @@ async function getLogsExport(db, {
 function restTopicToGraphQLTopic(restTopic) {
   return String(restTopic || '').toUpperCase().replace(/\//g, '_');
 }
+
+// topic (GraphQL enum) → which node the payload points at → which query runs.
+// A payload's own admin_graphql_api_id is NOT always a Product: e.g.
+// inventory_levels/update carries only inventory_item_id/location_id/available,
+// so it must be resolved through inventoryItem → variant. A topic missing from
+// this map has no known enrichment path (the UI says so instead of showing an
+// empty result).
+const ENRICHMENT_ROUTES = {
+  PRODUCTS_CREATE:         'product_nodes',
+  PRODUCTS_UPDATE:         'product_nodes',
+  INVENTORY_LEVELS_UPDATE: 'inventory_item_variant',
+  INVENTORY_ITEMS_CREATE:  'inventory_item_variant',
+  INVENTORY_ITEMS_UPDATE:  'inventory_item_variant',
+};
+
+function resolveEnrichmentRoute(restTopic) {
+  return ENRICHMENT_ROUTES[restTopicToGraphQLTopic(restTopic)] || null;
+}
+
+// InventoryItem GID from the payload: levels carry inventory_item_id, items
+// carry their own id / admin_graphql_api_id. Returns null if neither is there.
+function inventoryItemGidFromPayload(payload) {
+  if (payload?.inventory_item_id != null) return `gid://shopify/InventoryItem/${payload.inventory_item_id}`;
+  const g = payload?.admin_graphql_api_id;
+  if (typeof g === 'string' && g.startsWith('gid://shopify/InventoryItem/')) return g;
+  if (payload?.id != null) return `gid://shopify/InventoryItem/${payload.id}`;
+  return null;
+}
+// ─── END §HELPERS::enrichmentRoutes ───
 
 async function handleTestReceive(request, env, ctx) {
   const rawBody   = await request.text();               // raw bytes first — always
@@ -332,11 +361,16 @@ async function handleTestReceive(request, env, ctx) {
       if (reg?.metafields_json) {
         const metafieldPairs = JSON.parse(reg.metafields_json);
         if (Array.isArray(metafieldPairs) && metafieldPairs.length) {
-          const fetchFields = reg.metafield_fetch_fields ? JSON.parse(reg.metafield_fetch_fields) : DEFAULT_METAFIELD_FETCH_FIELDS;
-          const payload = JSON.parse(rawBody);
-          const token = await getAccessToken(env);
-          const enrichment = await fetchMetafieldEnrichment(env, token, payload, metafieldPairs, fetchFields);
-          if (enrichment) enrichedJson = JSON.stringify(enrichment);
+          const route = resolveEnrichmentRoute(topic);
+          if (!route) {
+            enrichedJson = JSON.stringify({ query: null, note: 'مافيش enrichment لهذا الـ topic' });
+          } else {
+            const fetchFields = reg.metafield_fetch_fields ? JSON.parse(reg.metafield_fetch_fields) : DEFAULT_METAFIELD_FETCH_FIELDS;
+            const payload = JSON.parse(rawBody);
+            const token = await getAccessToken(env);
+            const enrichment = await fetchMetafieldEnrichment(env, token, route, payload, metafieldPairs, fetchFields);
+            if (enrichment) enrichedJson = JSON.stringify(enrichment);
+          }
         }
       }
     } catch (e) { /* best-effort — swallow, the raw payload is still saved below */ }
@@ -397,13 +431,46 @@ const DEFAULT_METAFIELD_FETCH_FIELDS = ['namespace', 'key', 'value'];
 
 // Direct follow-up query for metafield values, bypassing the unreliable
 // (community-reported, not officially guaranteed) variant-metafield
-// inclusion in webhook payloads. Reads product-level and each variant-level
-// admin_graphql_api_id already present in the received payload, then fetches
-// the configured namespace/key pairs fresh via the Node interface.
-async function fetchMetafieldEnrichment(env, token, payload, metafieldPairs, fetchFields) {
+// inclusion in webhook payloads. The route (see ENRICHMENT_ROUTES) decides
+// which node the payload points at and therefore which query runs.
+// Returns { query, results, errors? } — `query` names what actually executed.
+async function fetchMetafieldEnrichment(env, token, route, payload, metafieldPairs, fetchFields) {
   const fields = fetchFields.filter(f => METAFIELD_FETCHABLE_FIELDS.includes(f));
   const selection = (fields.length ? fields : DEFAULT_METAFIELD_FETCH_FIELDS).join(' ');
 
+  const aliasBlocks = metafieldPairs.map((mf, i) =>
+    `mf${i}: metafield(namespace: ${JSON.stringify(String(mf.namespace))}, key: ${JSON.stringify(String(mf.key))}) { ${selection} }`
+  ).join('\n');
+  const shape = (node) => metafieldPairs.map((mf, i) => ({
+    namespace: mf.namespace,
+    key: mf.key,
+    ...(node?.[`mf${i}`] || { found: false }),
+  }));
+
+  if (route === 'inventory_item_variant') {
+    const itemGid = inventoryItemGidFromPayload(payload);
+    if (!itemGid) return { query: 'inventoryItem.variant.metafield', results: [], note: 'الـ payload مافيهوش inventory_item_id' };
+    const query = `
+      query EnrichInventoryItemVariant($id: ID!) {
+        inventoryItem(id: $id) {
+          id
+          variant { id sku ${aliasBlocks} }
+        }
+      }`;
+    const resp = await shopifyGQL(env, token, query, { id: itemGid });
+    const variant = resp?.data?.inventoryItem?.variant || null;
+    return {
+      query: 'inventoryItem.variant.metafield',
+      ...(resp?.errors ? { errors: resp.errors } : {}),
+      results: [{
+        id: variant?.id || null, kind: 'variant', label: variant?.sku || null,
+        inventory_item_id: itemGid,
+        metafields: shape(variant),
+      }],
+    };
+  }
+
+  // route === 'product_nodes'
   const targets = [];
   if (payload?.admin_graphql_api_id) {
     targets.push({ id: payload.admin_graphql_api_id, kind: 'product', label: payload.title || null });
@@ -417,10 +484,6 @@ async function fetchMetafieldEnrichment(env, token, payload, metafieldPairs, fet
   }
   if (!targets.length) return null;
 
-  const aliasBlocks = metafieldPairs.map((mf, i) =>
-    `mf${i}: metafield(namespace: ${JSON.stringify(String(mf.namespace))}, key: ${JSON.stringify(String(mf.key))}) { ${selection} }`
-  ).join('\n');
-
   const query = `
     query EnrichMetafields($ids: [ID!]!) {
       nodes(ids: $ids) {
@@ -432,16 +495,14 @@ async function fetchMetafieldEnrichment(env, token, payload, metafieldPairs, fet
 
   const resp = await shopifyGQL(env, token, query, { ids: targets.map(t => t.id) });
   const nodes = resp?.data?.nodes || [];
-
-  return targets.map(t => {
-    const node = nodes.find(n => n?.id === t.id) || {};
-    const metafields = metafieldPairs.map((mf, i) => ({
-      namespace: mf.namespace,
-      key: mf.key,
-      ...(node[`mf${i}`] || { found: false }),
-    }));
-    return { id: t.id, kind: t.kind, label: t.label, metafields };
-  });
+  return {
+    query: 'nodes(Product|ProductVariant).metafield',
+    ...(resp?.errors ? { errors: resp.errors } : {}),
+    results: targets.map(t => {
+      const node = nodes.find(n => n?.id === t.id) || {};
+      return { id: t.id, kind: t.kind, label: t.label, metafields: shape(node) };
+    }),
+  };
 }
 
 // ─── §SHOPIFY::fetchAllSubscriptions ───
