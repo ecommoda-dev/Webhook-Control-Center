@@ -2,7 +2,7 @@
 
 **بتعمل إيه:** إدارة اشتراكات شوبيفاي المخصّصة (Custom / API-registered) لكل أدوات الستاك — إنشاء وعرض وتعديل وحذف وإيقاف مؤقت واستئناف — مع مراقبة مبنية داخليًا ومستقبِل اختبار للـ payloads الحقيقية.
 **مين بيستخدمها:** إدارة / تطوير
-**الإصدار:** Worker `v1.3.2` · الواجهة `v1.3.1`   ← الاتنين مستقلين، طبيعي يختلفوا
+**الإصدار:** Worker `v1.4.0` · الواجهة `v1.3.1`   ← الاتنين مستقلين، طبيعي يختلفوا
 
 ## الروابط
 
@@ -123,10 +123,18 @@ git show e659be3:1.2.1.html
 | المهارة | الإصدار وقت آخر تعديل |
 |---|---|
 | ecommoda-worker-builder | v3.8.0 |
-| ecommoda-constants | v3.1.0 |
+| ecommoda-constants | v6.5.0 (§1 API Version فقط — باقي البنود ماتراجعتش) |
+| shopify-graphql-helper | v3.4.0 (§1B ترقية 2026-10 فقط — باقي البنود ماتراجعتش) |
 
-آخر مطابقة: 24-09-2026 · `index.js` v1.3.2
+آخر مطابقة: 27-12-2026 · `index.js` v1.4.0
 🔴 معلّقة: — لا شيء
+🟡 `InventoryItem.variant` (`EnrichInventoryItemVariant` في `index.js`) deprecated على 2026-10 بس لسه شغّال —
+متساب زي ما هو في ترقية الـ API؛ البديل `variants(first: 1)`.
+🟡 إصدار الـ API في `shopifyGQL` (2026-10) بيحكم نداءات الأداة بس. إصدار payload أي webhook
+إعداد **على مستوى التطبيق** (Webhooks API version في إعدادات الـ Custom App) — `WebhookSubscriptionInput`
+مالوش حقل `apiVersion` (شوبيفاي: «You can't specify it per subscription»). `apiVersion { handle }`
+في `fetchAllSubscriptions` قراءة بس ومش بيترجع للواجهة؛ والـ test receiver بيسجّل الفعلي من
+هيدر `X-Shopify-Api-Version` في `test_received_webhooks.api_version`.
 
 ## مسائل مفتوحة
 

@@ -1,7 +1,7 @@
 // ══════════════════════════════════════════════════════════════
 // §CONSTANTS
-// Webhook Control Center — EcomModa Worker (v1.3.2)
-// skills: ecommoda-worker-builder v3.8.0 · ecommoda-constants v3.1.0 — 24-09-2026
+// Webhook Control Center — EcomModa Worker (v1.4.0)
+// skills: ecommoda-worker-builder v3.8.0 · ecommoda-constants v6.5.0 · shopify-graphql-helper v3.4.0 — 27-12-2026
 // Manages Custom (API-registered) Shopify webhook subscriptions for every
 // other tool in the stack: create / list / update / delete / pause / resume
 // via webhookSubscription* mutations, plus self-built monitoring (Shopify
@@ -11,7 +11,7 @@
 // real payloads before wiring a brand-new tool.
 // ══════════════════════════════════════════════════════════════
 const TOOL_NAME = 'webhook_control_center'; // D1 log tool value — registered in d1-schema.md
-const WORKER_VERSION = 'v1.3.2'; // topic→enrichment route map (inventory_levels fix)
+const WORKER_VERSION = 'v1.4.0'; // Shopify Admin API 2026-01 → 2026-10 (v1.3.2: topic→enrichment route map)
 
 // ══════════════════════════════════════════════════════════════
 // §CORS — Option B (write tool: creates/deletes live Shopify webhooks)
@@ -409,7 +409,9 @@ async function getAccessToken(env) {
 async function shopifyGQL(env, token, query, variables = {}) {
   const shopDomain = env.SHOP_DOMAIN.replace(/\/$/, '');
   const resp = await fetch(
-    `https://${shopDomain}/admin/api/2026-01/graphql.json`,
+    // v1.4.0 — Admin API 2026-10. ⚠️ ده إصدار نداءات الأداة نفسها بس — إصدار payload
+    // الـ webhooks إعداد على مستوى التطبيق (Webhooks API version)، مش لكل اشتراك.
+    `https://${shopDomain}/admin/api/2026-10/graphql.json`,
     {
       method:  'POST',
       headers: {
