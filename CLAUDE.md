@@ -2,7 +2,8 @@
 
 **بتعمل إيه:** إدارة اشتراكات شوبيفاي المخصّصة (Custom / API-registered) لكل أدوات الستاك — إنشاء وعرض وتعديل وحذف وإيقاف مؤقت واستئناف — مع مراقبة مبنية داخليًا ومستقبِل اختبار للـ payloads الحقيقية.
 **مين بيستخدمها:** إدارة / تطوير
-**الإصدار:** Worker `v1.5.0` · الواجهة `v1.3.1`   ← الاتنين مستقلين، طبيعي يختلفوا
+**الإصدار:** Worker `v1.5.0` · الواجهة `v1.4.0`   ← الاتنين مستقلين، طبيعي يختلفوا
+**حارس الإصدار (الواجهة):** `MIN_WORKER_VERSION = '1.5.0'` حد أدنى مش تطابق — زرار «⚠️ الـ Worker نسخة قديمة» بيظهر بس لو الـ Worker أقدم من كده. ارفعه بس لما الواجهة تبدأ تعتمد على حاجة جديدة في الـ Worker.
 
 ## الروابط
 
@@ -26,7 +27,7 @@
 | `get_monitoring_summary` | نشاط كل أداة + المحذوف من شوبيفاي |
 | `get_test_received` · `clear_test_received` | عرض/مسح الـ payloads اللي وصلت للمستقبِل |
 | `get_logs` · `get_logs_count` · `get_logs_export` | سجل العمليات — `get_logs` بيقبل `sortBy` (`date`·`time`·`employee`·`orderName`·`machine`·`result`) و`sortDir` (`asc`/`desc`)، والافتراضي `timestamp DESC, id DESC`؛ `limit` محروس (1–100، افتراضي 100). `get_logs_export` بيرجّع كمان `cap` (2000) و`total` و`truncated` (v1.5.0) |
-| `diag` · `get_config` | فحص ذاتي بدون كتابة (مصفوفة `[{ ok?, label, detail }]`: المتغيرات بالأطوال · D1 · OAuth · الصلاحيات · «تطبيق شوبيفاي (Custom App)» · «شوبيفاي API version» المطلوب · الفعلي · `throttleStatus` · `actualQueryCost`) · نسخة الـ Worker — جداد في v1.5.0، الواجهة مابتناديهمش لسه |
+| `diag` · `get_config` | فحص ذاتي بدون كتابة (مصفوفة `[{ ok?, label, detail }]`: المتغيرات بالأطوال · D1 · OAuth · الصلاحيات · «تطبيق شوبيفاي (Custom App)» · «شوبيفاي API version» المطلوب · الفعلي · `throttleStatus` · `actualQueryCost`) · نسخة الـ Worker — جداد في v1.5.0. الواجهة v1.4.0 بتنادي `diag` من زرار «🔌 تشخيص الاتصال» في الإعدادات و`get_config` لحارس الإصدار |
 
 **راوت خارج البوابة:** `POST /test-receive` — مستقبِل الاختبار. مفيش `WORKER_SECRET` عليه لأن شوبيفاي مش بيبعت `Authorization`؛ التحقق بـ HMAC عن طريق `CLIENT_SECRET`.
 
@@ -126,9 +127,14 @@ git show e659be3:1.2.1.html
 | ecommoda-worker-builder | v4.6.1 |
 | ecommoda-constants | v6.5.0 (§1 API Version فقط — باقي البنود ماتراجعتش) |
 | shopify-graphql-helper | v3.4.0 (§1B ترقية 2026-10 فقط — باقي البنود ماتراجعتش) |
+| ecommoda-html-builder | v10.7.0 |
 
 آخر مطابقة: 28-12-2026 · `index.js` v1.5.0 — اللحاق بـ worker-builder v4.6.1: حارس `WORKER_SECRET` الغايب (بعد `/test-receive`) · retry للـ OAuth (`OAUTH_MAX_ATTEMPTS`) · `diag`/`get_config` جداد · ثابت `SHOPIFY_API_VERSION` واحد · ترتيب السجل server-side وحراسة `parseInt` · `cap/total/truncated` في التصدير · `check-log-values.mjs` v3.2
 🔴 معلّقة: — لا شيء
+
+آخر مطابقة للواجهة: 28-12-2026 · `index.html` v1.4.0 — اللحاق بـ html-builder v10.7.0: رابط الـ Worker ثابت في الكود (حقول الرابط اتشالت من الإعدادات — #28) · تشخيص موحّد · حارس إصدار أدنى · مهلة 90 ثانية للطلبات · `esc()` على كل نص جاي من الـ Worker · شاشة دخول القالب (اختيار سريع، «الرقم السري») · خروج تلقائي بعد 60 دقيقة خمول · سجل العمليات على EcoTable v1.0.0 (server) + بانر قصّ التصدير · نافذة الإعدادات بـ max-height وجسم بيعمل scroll · اسم ملف التصدير بتاريخ القاهرة · مفيش placeholders. **مسارات الكتابة ومحتوى الطلبات زي ما هي بالظبط.**
+⚪ مفاتيح localStorage القديمة `webhook_control_center_worker_url` / `admin_worker_url` (لو موجودة على جهاز) مابقتش بتتقري — اتسابت من غير مسح عمدًا. مفتاح جديد: `webhook_control_center_recent_users` (username + الاسم الظاهر بس) لأزرار الاختيار السريع.
+🟡 بند Worker (برّه نطاق الواجهة): `get_logs` مالوش فلتر تاريخ (`dateFrom`/`dateTo`) ولا ترتيب على `type` — فجدول السجل من غير فلتر تاريخ ومن غير ترتيب النوع لحد ما يتضافوا في `index.js`.
 🟡 `InventoryItem.variant` (`EnrichInventoryItemVariant` في `index.js`) deprecated على 2026-10 بس لسه شغّال —
 متساب زي ما هو في ترقية الـ API؛ البديل `variants(first: 1)`.
 🟡 إصدار الـ API في `shopifyGQL` (2026-10) بيحكم نداءات الأداة بس. إصدار payload أي webhook
