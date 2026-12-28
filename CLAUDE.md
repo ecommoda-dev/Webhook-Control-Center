@@ -2,7 +2,7 @@
 
 **بتعمل إيه:** إدارة اشتراكات شوبيفاي المخصّصة (Custom / API-registered) لكل أدوات الستاك — إنشاء وعرض وتعديل وحذف وإيقاف مؤقت واستئناف — مع مراقبة مبنية داخليًا ومستقبِل اختبار للـ payloads الحقيقية.
 **مين بيستخدمها:** إدارة / تطوير
-**الإصدار:** Worker `v1.4.0` · الواجهة `v1.3.1`   ← الاتنين مستقلين، طبيعي يختلفوا
+**الإصدار:** Worker `v1.5.0` · الواجهة `v1.3.1`   ← الاتنين مستقلين، طبيعي يختلفوا
 
 ## الروابط
 
@@ -25,7 +25,8 @@
 | `reconcile_subscriptions` | مقارنة حية: مين شوبيفاي مسحه بصمت |
 | `get_monitoring_summary` | نشاط كل أداة + المحذوف من شوبيفاي |
 | `get_test_received` · `clear_test_received` | عرض/مسح الـ payloads اللي وصلت للمستقبِل |
-| `get_logs` · `get_logs_count` · `get_logs_export` | سجل العمليات |
+| `get_logs` · `get_logs_count` · `get_logs_export` | سجل العمليات — `get_logs` بيقبل `sortBy` (`date`·`time`·`employee`·`orderName`·`machine`·`result`) و`sortDir` (`asc`/`desc`)، والافتراضي `timestamp DESC, id DESC`؛ `limit` محروس (1–100، افتراضي 100). `get_logs_export` بيرجّع كمان `cap` (2000) و`total` و`truncated` (v1.5.0) |
+| `diag` · `get_config` | فحص ذاتي بدون كتابة (مصفوفة `[{ ok?, label, detail }]`: المتغيرات بالأطوال · D1 · OAuth · الصلاحيات · «تطبيق شوبيفاي (Custom App)» · «شوبيفاي API version» المطلوب · الفعلي · `throttleStatus` · `actualQueryCost`) · نسخة الـ Worker — جداد في v1.5.0، الواجهة مابتناديهمش لسه |
 
 **راوت خارج البوابة:** `POST /test-receive` — مستقبِل الاختبار. مفيش `WORKER_SECRET` عليه لأن شوبيفاي مش بيبعت `Authorization`؛ التحقق بـ HMAC عن طريق `CLIENT_SECRET`.
 
@@ -122,11 +123,11 @@ git show e659be3:1.2.1.html
 
 | المهارة | الإصدار وقت آخر تعديل |
 |---|---|
-| ecommoda-worker-builder | v3.8.0 |
+| ecommoda-worker-builder | v4.6.1 |
 | ecommoda-constants | v6.5.0 (§1 API Version فقط — باقي البنود ماتراجعتش) |
 | shopify-graphql-helper | v3.4.0 (§1B ترقية 2026-10 فقط — باقي البنود ماتراجعتش) |
 
-آخر مطابقة: 27-12-2026 · `index.js` v1.4.0
+آخر مطابقة: 28-12-2026 · `index.js` v1.5.0 — اللحاق بـ worker-builder v4.6.1: حارس `WORKER_SECRET` الغايب (بعد `/test-receive`) · retry للـ OAuth (`OAUTH_MAX_ATTEMPTS`) · `diag`/`get_config` جداد · ثابت `SHOPIFY_API_VERSION` واحد · ترتيب السجل server-side وحراسة `parseInt` · `cap/total/truncated` في التصدير · `check-log-values.mjs` v3.2
 🔴 معلّقة: — لا شيء
 🟡 `InventoryItem.variant` (`EnrichInventoryItemVariant` في `index.js`) deprecated على 2026-10 بس لسه شغّال —
 متساب زي ما هو في ترقية الـ API؛ البديل `variants(first: 1)`.
@@ -135,6 +136,9 @@ git show e659be3:1.2.1.html
 مالوش حقل `apiVersion` (شوبيفاي: «You can't specify it per subscription»). `apiVersion { handle }`
 في `fetchAllSubscriptions` قراءة بس ومش بيترجع للواجهة؛ والـ test receiver بيسجّل الفعلي من
 هيدر `X-Shopify-Api-Version` في `test_received_webhooks.api_version`.
+🟡 `shopifyGQL` لسه **مش** نسخة Step 5A القانونية: بترجّع `resp.json()` من غير فحص `resp.ok` ولا retry،
+والنداءات بتفحص `errors` بنفسها. اتسابت كده عمدًا في v1.5.0 (تغييرها بيغيّر مسارات الخطأ في ٨ نداءات) —
+اتضاف بس التقاط `extensions.cost` (⑮). التحويل يتعمل في تعديل مقصود لوحده.
 
 ## مسائل مفتوحة
 
